@@ -41,6 +41,16 @@
 
   /* toast */
   const toastEl = $("#toast"); let toastT;
+  /* Open WhatsApp. Popups are blocked in many in-app browsers (Instagram, Facebook,
+     embedded previews), and "noopener" hides whether it worked — so open without it,
+     check the result, and fall back to opening WhatsApp in this tab. */
+  function openWhatsApp(url) {
+    let w = null;
+    try { w = window.open(url, "_blank"); } catch (_) { w = null; }
+    if (w) { try { w.opener = null; } catch (_) {} return true; }
+    window.location.href = url;
+    return false;
+  }
   const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 2400); };
 
   /* ---------------- back-end (Google Apps Script) ---------------- */
@@ -331,8 +341,8 @@
   function sendWhatsApp(ref, payment) {
     api(orderPayload(ref, "whatsapp"));            // saved to the order sheet in the background
     const url = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(orderText(ref, payment))}`;
-    window.open(url, "_blank", "noopener");        // must open straight from the click (popup blockers)
-    if (payment === "Pay on confirmation") renderSuccess(ref, false);
+    if (payment === "Pay on confirmation") renderSuccess(ref, false); // shows a "Send on WhatsApp" button too
+    openWhatsApp(url);                             // straight from the click, so popup blockers allow it
   }
 
   /* Paystack inline checkout (loaded only when needed) */
@@ -400,11 +410,12 @@
       <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div>
       <h3>Thank you, ${esc(form.name.split(" ")[0] || "")}!</h3>
       <p style="color:var(--muted);margin-top:10px">Your order reference is <b>${esc(ref)}</b>.
-      ${!paid ? "Finish sending the WhatsApp message and we will confirm your order and payment details."
+      ${!paid ? "Your order is ready in WhatsApp. <b>Press Send</b> in WhatsApp so it reaches us, then we will confirm your order and payment details."
         : verified === "paid" ? "Your payment is confirmed. We will call you to arrange delivery."
         : verified === "amount_mismatch" ? "We received your payment but need to check the amount. We will call you shortly."
         : "We have received your payment and will call you to arrange delivery."}</p>
-      ${paid ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(text)}">Send order details on WhatsApp</a>` : ""}
+      <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(text)}">${paid ? "Send order details on WhatsApp" : "Open WhatsApp to send my order"}</a>
+      ${paid ? "" : `<p class="notice">WhatsApp didn't open? Tap the button above, or call <a href="tel:+${CFG.business.whatsapp}">${esc(CFG.business.phone)}</a> and quote your reference.</p>`}
     </div>`;
     totals.hidden = true;
     cart = []; save();
@@ -429,7 +440,7 @@
       `Main crop: ${v("crop")}`, `Farm size: ${v("size")}`,
     ].join("\n");
     const waUrl = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(msg)}`;
-    if (!CFG.backendUrl) { window.open(waUrl, "_blank", "noopener"); toast("Opening WhatsApp…"); return; }
+    if (!CFG.backendUrl) { toast("Opening WhatsApp…"); openWhatsApp(waUrl); return; }
     const btn = $('button[type="submit"]', ff);
     btn.disabled = true; btn.textContent = "Sending…";
     api({ action: "farmer", name: v("name"), phone: v("phone"), lga: v("lga"), crop: v("crop"), size: v("size"), website: v("website") })
@@ -441,7 +452,7 @@
         } else {
           btn.disabled = false; btn.textContent = "Register my interest";
           toast("Couldn't send online. Opening WhatsApp instead…");
-          window.open(waUrl, "_blank", "noopener");
+          window.location.href = waUrl;   // not a direct click any more, so a popup would be blocked
         }
       });
   });
