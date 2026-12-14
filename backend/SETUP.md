@@ -22,7 +22,7 @@ Do these steps while signed in to the business Google account (e.g. yenfarmscons
 
 | Property | Value |
 |---|---|
-| `SITE_URL` | `https://christopheribok.github.io/yenfarms/` (with the slash at the end) |
+| `SITE_URL` | `https://yenfarms.netlify.app/` (with the slash at the end) |
 | `NOTIFY_EMAIL` | the address that should receive order alerts |
 | `PAYSTACK_SECRET_KEY` | from Paystack → Settings → API Keys & Webhooks. Use `sk_test_…` while testing and `sk_live_…` when live. Leave it out until you have a Paystack account. |
 

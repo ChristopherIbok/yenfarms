@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://christopheribok.github.io/yenfarms/sitemap.xml
+Sitemap: https://yenfarms.netlify.app/sitemap.xml

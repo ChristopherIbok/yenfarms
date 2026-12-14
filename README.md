@@ -90,7 +90,7 @@ What's already in place:
 - Product text in the HTML itself, image alt text and sizes, and a preloaded hero image.
 - `sitemap.xml`, `robots.txt`, `site.webmanifest`, PNG icons and a branded `404.html`.
 
-The site's address is set to **https://christopheribok.github.io/yenfarms/**. If you move it to a custom domain such as yenfarms.com, replace that URL everywhere in `index.html`, `sitemap.xml` and `robots.txt`, and change `/yenfarms/` in `404.html`.
+The site's address is set to **https://yenfarms.netlify.app/**. If you move it to a custom domain such as yenfarms.com, replace that URL everywhere in `index.html`, `sitemap.xml` and `robots.txt`.
 
 Things only the business owner can do. These matter most for ranking:
 1. **Google Business Profile** (business.google.com). This is the biggest factor for searches like "garri Uyo".

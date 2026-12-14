@@ -12,7 +12,7 @@
  *    customer closes the page before the site reports the payment.
  *
  * Setup: see SETUP.md. Script properties needed (Project settings → Script properties):
- *   SITE_URL             e.g. https://christopheribok.github.io/yenfarms/   (with trailing slash)
+ *   SITE_URL             e.g. https://yenfarms.netlify.app/   (with trailing slash)
  *   NOTIFY_EMAIL         where alerts go, e.g. yenfarmsconsult@gmail.com
  *   PAYSTACK_SECRET_KEY  sk_live_... (or sk_test_... while testing). Optional until Paystack is live.
  */
