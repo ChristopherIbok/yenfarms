@@ -1,6 +1,6 @@
 /* Yen Farms Consult — site behaviour: navigation, shop, cart and checkout.
-   Settings (products, prices, Paystack key, delivery) live in config.js. */
-(function () {
+   Settings live in config.js; products, prices and delivery in assets/data/catalog.json. */
+(async function () {
   "use strict";
   const CFG = window.YEN_CONFIG;
   const $ = (s, el = document) => el.querySelector(s);
@@ -43,8 +43,29 @@
   const toastEl = $("#toast"); let toastT;
   const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 2400); };
 
-  /* ---------------- products ---------------- */
+  /* ---------------- back-end (Google Apps Script) ---------------- */
+  // Plain-text POST = a "simple" request, so no CORS preflight (Apps Script can't answer one).
+  function api(payload, timeoutMs = 15000) {
+    if (!CFG.backendUrl) return Promise.resolve(null);
+    const ctl = "AbortController" in window ? new AbortController() : null;
+    const t = ctl && setTimeout(() => ctl.abort(), timeoutMs);
+    return fetch(CFG.backendUrl, {
+      method: "POST", body: JSON.stringify(payload), keepalive: true, signal: ctl && ctl.signal,
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+    }).then((r) => r.json()).catch(() => null).finally(() => t && clearTimeout(t));
+  }
+
+  /* ---------------- catalog ---------------- */
   const grid = $("#products");
+  try {
+    const cat = await fetch("assets/data/catalog.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw r; return r.json(); });
+    CFG.products = cat.products; CFG.delivery = cat.delivery; CFG.pricesConfirmed = !!cat.pricesConfirmed;
+  } catch (_) {
+    CFG.products = []; CFG.delivery = [{ id: "pickup", label: "Pick up", fee: 0 }];
+    grid.insertAdjacentHTML("beforebegin", `<p class="notice">The online shop couldn't load. Please order on <a href="https://wa.me/${CFG.business.whatsapp}">WhatsApp</a>.</p>`);
+  }
+
+  /* ---------------- products ---------------- */
   const findProduct = (pid) => CFG.products.find((p) => p.id === pid);
   const findVariant = (p, vid) => p && p.variants.find((v) => v.id === vid);
 
@@ -211,7 +232,7 @@
   });
 
   /* ---------------- checkout ---------------- */
-  const form = { name: "", phone: "", email: "", delivery: CFG.delivery[0].id, address: "", notes: "" };
+  const form = { name: "", phone: "", email: "", delivery: CFG.delivery[0].id, address: "", notes: "", website: "" };
   const deliveryOpt = () => CFG.delivery.find((d) => d.id === form.delivery);
 
   function renderCheckout() {
@@ -230,6 +251,7 @@
           <select id="co-delivery" name="delivery">${CFG.delivery.map((d) => `<option value="${d.id}" ${d.id === form.delivery ? "selected" : ""}>${esc(d.label)}${d.fee ? " — " + naira(d.fee) : d.fee === 0 ? " — Free" : ""}</option>`).join("")}</select></div>
         <div class="field" data-address-field><label for="co-address">Delivery address</label><textarea id="co-address" name="address" autocomplete="street-address">${esc(form.address)}</textarea></div>
         <div class="field"><label for="co-notes">Notes (optional)</label><input id="co-notes" name="notes" value="${esc(form.notes)}"></div>
+        <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
       </form>`;
     $("[data-back]", body).addEventListener("click", renderCart);
     const f = $("#checkout-form");
@@ -299,9 +321,17 @@
       form.notes ? `Notes: ${form.notes}` : null,
     ].filter((x) => x !== null).join("\n");
   }
+  function orderPayload(ref, payment) {
+    return {
+      action: "order", ref, payment, delivery: form.delivery, website: form.website,
+      items: cart.map((l) => ({ pid: l.pid, vid: l.vid, qty: l.qty })),
+      customer: { name: form.name, phone: form.phone, email: form.email, address: form.address, notes: form.notes },
+    };
+  }
   function sendWhatsApp(ref, payment) {
+    api(orderPayload(ref, "whatsapp"));            // saved to the order sheet in the background
     const url = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(orderText(ref, payment))}`;
-    window.open(url, "_blank", "noopener");
+    window.open(url, "_blank", "noopener");        // must open straight from the click (popup blockers)
     if (payment === "Pay on confirmation") renderSuccess(ref, false);
   }
 
@@ -317,8 +347,21 @@
   async function payOnline() {
     if (!validate(true)) return;
     const ref = newRef(), d = deliveryOpt();
-    const amountKobo = (subtotal() + (d.fee || 0)) * 100;
-    try { await loadPaystack(); } catch (e) { toast("Online payment is unavailable right now. Please order on WhatsApp."); return; }
+    const payBtn = $("[data-pay]", totals);
+    if (payBtn) { payBtn.disabled = true; payBtn.textContent = "Preparing secure payment…"; }
+    let total = subtotal() + (d.fee || 0);
+    const [saved] = await Promise.all([
+      api(orderPayload(ref, "paystack"), 8000),
+      loadPaystack().catch(() => null),
+    ]);
+    if (payBtn) renderCheckoutTotals(true);
+    if (!window.PaystackPop) { toast("Online payment is unavailable right now. Please order on WhatsApp."); return; }
+    if (saved && saved.ok === false) { toast("We couldn't process this order. Please check your details or order on WhatsApp."); return; }
+    if (saved && saved.ok && saved.total !== total) {
+      // Prices changed since the page loaded: charge the server's figure and tell the customer.
+      total = saved.total; toast(`Prices were updated. New total: ${naira(total)}`);
+    }
+    const amountKobo = total * 100;
     const popup = new window.PaystackPop();
     popup.newTransaction({
       key: CFG.paystackPublicKey,
@@ -334,12 +377,22 @@
           { display_name: "Items", variable_name: "items", value: cart.map((l) => { const { p, v } = lineInfo(l); return `${l.qty}x ${p.name} ${v.label}`; }).join("; ") },
         ],
       },
-      onSuccess: (t) => renderSuccess(t.reference || ref, true),
+      onSuccess: (t) => confirmPayment(t.reference || ref),
       onCancel: () => toast("Payment cancelled. Your cart is saved."),
     });
   }
 
-  function renderSuccess(ref, paid) {
+  async function confirmPayment(ref) {
+    view = "verifying";
+    $("#cart-title").textContent = "Confirming payment";
+    body.innerHTML = `<div class="success"><p style="color:var(--muted)">Confirming your payment with Paystack…</p></div>`;
+    totals.hidden = true;
+    let res = await api({ action: "verify", ref });
+    if (res && res.status === "not_found") { await new Promise((r) => setTimeout(r, 2500)); res = await api({ action: "verify", ref }); }
+    renderSuccess(ref, true, res && res.status);
+  }
+
+  function renderSuccess(ref, paid, verified) {
     const text = orderText(ref, paid ? `Paid online (Paystack ref ${ref})` : "Pay on confirmation");
     view = "success";
     $("#cart-title").textContent = paid ? "Payment received" : "Order sent";
@@ -347,7 +400,10 @@
       <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div>
       <h3>Thank you, ${esc(form.name.split(" ")[0] || "")}!</h3>
       <p style="color:var(--muted);margin-top:10px">Your order reference is <b>${esc(ref)}</b>.
-      ${paid ? "We have received your payment and will call you to arrange delivery." : "Finish sending the WhatsApp message and we will confirm your order and payment details."}</p>
+      ${!paid ? "Finish sending the WhatsApp message and we will confirm your order and payment details."
+        : verified === "paid" ? "Your payment is confirmed. We will call you to arrange delivery."
+        : verified === "amount_mismatch" ? "We received your payment but need to check the amount. We will call you shortly."
+        : "We have received your payment and will call you to arrange delivery."}</p>
       ${paid ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(text)}">Send order details on WhatsApp</a>` : ""}
     </div>`;
     totals.hidden = true;
@@ -356,17 +412,37 @@
 
   /* ---------------- farmers programme form ---------------- */
   const ff = $("#farmer-form");
+  if (CFG.backendUrl) {
+    $("[data-farmer-submit]").textContent = "Register my interest";
+    $("[data-farmer-note]").textContent = "Your details go straight to the Yen Farms team. We only use them to contact you about the programme.";
+  }
   ff.addEventListener("submit", (e) => {
     e.preventDefault();
-    const v = (n) => ff.elements[n].value.trim();
+    const snap = {}; ["name", "phone", "lga", "crop", "size", "website"].forEach((n) => { snap[n] = ff.elements[n] ? ff.elements[n].value.trim() : ""; });
+    const v = (n) => snap[n];
     const missing = ["name", "phone", "lga"].find((n) => !v(n));
+    if (snap.website) return;
     if (missing) { ff.elements[missing].focus(); ff.elements[missing].setAttribute("aria-invalid", "true"); toast("Please fill in your name, phone and LGA."); return; }
     const msg = [
       "Farmers Programme — registration of interest", "",
       `Name: ${v("name")}`, `Phone: ${v("phone")}`, `LGA / community: ${v("lga")}`,
       `Main crop: ${v("crop")}`, `Farm size: ${v("size")}`,
     ].join("\n");
-    window.open(`https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
-    toast("Opening WhatsApp…");
+    const waUrl = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(msg)}`;
+    if (!CFG.backendUrl) { window.open(waUrl, "_blank", "noopener"); toast("Opening WhatsApp…"); return; }
+    const btn = $('button[type="submit"]', ff);
+    btn.disabled = true; btn.textContent = "Sending…";
+    api({ action: "farmer", name: v("name"), phone: v("phone"), lga: v("lga"), crop: v("crop"), size: v("size"), website: v("website") })
+      .then((res) => {
+        if (res && res.ok) {
+          ff.innerHTML = `<h3>Thank you, ${esc(v("name").split(" ")[0])}!</h3>
+            <p>We've received your details and will call you on ${esc(v("phone"))} to arrange an orientation and a field visit.</p>
+            <a class="btn btn-primary btn-block" href="${waUrl}" target="_blank" rel="noopener">Also message us on WhatsApp</a>`;
+        } else {
+          btn.disabled = false; btn.textContent = "Register my interest";
+          toast("Couldn't send online. Opening WhatsApp instead…");
+          window.open(waUrl, "_blank", "noopener");
+        }
+      });
   });
 })();

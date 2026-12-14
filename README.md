@@ -21,9 +21,11 @@ A one-page static site with a working shop. It needs no server or database, so i
 
 Each order gets a reference such as `YF-20261214-AB12C`. It appears in the WhatsApp message and on the Paystack transaction.
 
-## Before going live (edit `assets/js/config.js` only)
+## Before going live
 
-1. **Prices.** Every price in `config.js` is a placeholder. Replace them with the real prices, in whole Naira.
+Products, prices and delivery fees are in `assets/data/catalog.json`. Payment and back-end settings are in `assets/js/config.js`.
+
+1. **Prices.** Every price in `catalog.json` is a placeholder. Replace them with the real prices, in whole Naira.
 2. **Sizes.** Change the variants (for example 2 kg or 5 kg) to match what is actually packed. To hide a product's Add button, set `available: false` and it shows "Coming soon".
 3. **Delivery fees.** Edit the `delivery` list. A fee of `null` means "we confirm the fee on WhatsApp".
 4. **Paystack:**
@@ -34,6 +36,10 @@ Each order gets a reference such as `YF-20261214-AB12C`. It appears in the Whats
 5. **Policies.** Paystack's activation review usually expects a refund/returns and delivery policy on the site. Send the wording and it will be added.
 
 > The browser checks the order total. For extra safety, confirm each payment in the Paystack dashboard (amount and reference) before you dispatch the goods.
+
+## Order back-end (saves orders, verifies payments, emails alerts)
+
+See [backend/SETUP.md](backend/SETUP.md). It's a free Google Apps Script on a Google Sheet, which takes about 15 minutes to set up. Until `backendUrl` is set in `config.js`, the site keeps working as before (WhatsApp only, nothing saved).
 
 ## Free hosting (pick one)
 
@@ -65,7 +71,9 @@ Then open http://localhost:8770.
 ```
 index.html             page content
 assets/css/site.css    styles (brand palette, Poppins)
-assets/js/config.js    products, prices, delivery, Paystack key  ← edit this
+assets/js/config.js    contact details, Paystack public key, back-end URL
+assets/data/catalog.json  products, prices, delivery fees  ← edit this (keep it valid JSON)
+backend/Code.gs        order back-end (Google Apps Script) — see backend/SETUP.md
 assets/js/site.js      shop, cart, checkout, menus
 assets/img/            logos (SVG), photos (JPG + WebP), og-image, icons
 ```
@@ -77,7 +85,7 @@ The photos are AI-generated placeholders (Figma AI). Swap in real photos of the 
 What's already in place:
 - A keyword-focused title and description: garri, cassava flour, fertilizer, Uyo, Akwa Ibom.
 - Open Graph and Twitter preview tags.
-- Structured data: LocalBusiness/Organization, WebSite and FAQPage. Product and price data switches on when you set `pricesConfirmed: true` in `config.js`.
+- Structured data: LocalBusiness/Organization, WebSite and FAQPage. Product and price data switches on when you set `pricesConfirmed: true` in `catalog.json`.
 - A FAQ section aimed at real searches ("where to buy garri in Uyo", delivery, payment, bulk orders, the farmers programme).
 - Product text in the HTML itself, image alt text and sizes, and a preloaded hero image.
 - `sitemap.xml`, `robots.txt`, `site.webmanifest`, PNG icons and a branded `404.html`.

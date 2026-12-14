@@ -271,8 +271,9 @@
         <div class="field"><label for="ff-size">Farm size</label>
           <select id="ff-size" name="size"><option>Under 1 hectare</option><option>1–3 hectares</option><option>3–10 hectares</option><option>Over 10 hectares</option><option>Farmer group / cooperative</option></select></div>
       </div>
-      <button class="btn btn-primary btn-block" type="submit">Send on WhatsApp</button>
-      <p class="form-note">This opens WhatsApp with your details filled in. Nothing is stored on this website.</p>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn btn-primary btn-block" type="submit" data-farmer-submit>Send on WhatsApp</button>
+      <p class="form-note" data-farmer-note>This opens WhatsApp with your details filled in. Nothing is stored on this website.</p>
     </form>
   </div>
 </section>
