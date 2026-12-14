@@ -1,0 +1,73 @@
+# Yen Farms Consult — website
+
+A one-page static site with a working shop. It needs no server or database, so it can be hosted for free.
+
+## What's on the page
+
+- Hero, about and vision
+- The five divisions
+- **Shop:** the six Phase One products, with sizes, quantities, a cart and checkout
+- Farm-to-table section
+- Farmers Empowerment & Productivity Programme, with a sign-up form that sends to WhatsApp
+- Contact details and a map
+
+## How a customer buys
+
+1. Add products to the cart. The cart is saved in their browser.
+2. At checkout, enter name, phone, delivery option and address.
+3. Pay one of two ways:
+   - **Pay online with Paystack:** card, bank transfer or USSD. The money goes straight to the business's Paystack account, and Paystack emails a receipt.
+   - **Order on WhatsApp:** the whole order is sent as a message to +234 813 599 2891. You confirm it and send payment details.
+
+Each order gets a reference such as `YF-20261214-AB12C`. It appears in the WhatsApp message and on the Paystack transaction.
+
+## Before going live (edit `assets/js/config.js` only)
+
+1. **Prices.** Every price in `config.js` is a placeholder. Replace them with the real prices, in whole Naira.
+2. **Sizes.** Change the variants (for example 2 kg or 5 kg) to match what is actually packed. To hide a product's Add button, set `available: false` and it shows "Coming soon".
+3. **Delivery fees.** Edit the `delivery` list. A fee of `null` means "we confirm the fee on WhatsApp".
+4. **Paystack:**
+   - Open a free business account at paystack.com. You pay only a fee per transaction (1.5% + ₦100 locally, with the ₦100 waived under ₦2,500 and the fee capped at ₦2,000; check Paystack's current pricing).
+   - Complete Paystack's activation (business documents and bank account).
+   - Copy the **public** key (`pk_live_…`) into `paystackPublicKey`. Never put the secret key (`sk_…`) in the site.
+   - Until a key is added, checkout offers WhatsApp ordering only.
+5. **Policies.** Paystack's activation review usually expects a refund/returns and delivery policy on the site. Send the wording and it will be added.
+
+> The browser checks the order total. For extra safety, confirm each payment in the Paystack dashboard (amount and reference) before you dispatch the goods.
+
+## Free hosting (pick one)
+
+**Netlify (easiest).**
+1. Go to app.netlify.com/drop.
+2. Drag the whole `website` folder onto the page. It is live on a `*.netlify.app` address in seconds.
+
+**Cloudflare Pages or GitHub Pages.**
+1. Upload this folder as the site root.
+2. There is no build step and no build command.
+
+**Domain `www.yenfarms.com`:**
+1. Register the domain (paid, about ₦15–25k a year).
+2. Point it at the host using that host's "custom domain" setting.
+3. The host provides HTTPS for free.
+
+If the domain will be different, update the `canonical`, `og:` and schema URLs in `index.html`.
+
+## Preview locally
+
+```bash
+python3 -m http.server 8770 --directory "/Users/cmo/Movies/Skill/Yen Farms Consult Logo/website"
+```
+
+Then open http://localhost:8770.
+
+## Files
+
+```
+index.html             page content
+assets/css/site.css    styles (brand palette, Poppins)
+assets/js/config.js    products, prices, delivery, Paystack key  ← edit this
+assets/js/site.js      shop, cart, checkout, menus
+assets/img/            logos (SVG), photos (JPG + WebP), og-image, icons
+```
+
+The photos are AI-generated placeholders (Figma AI). Swap in real photos of the farm, factory and products as soon as you have them, keeping the same file names.

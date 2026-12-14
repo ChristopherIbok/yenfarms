@@ -1,0 +1,328 @@
+/* Yen Farms Consult — site behaviour: navigation, shop, cart and checkout.
+   Settings (products, prices, Paystack key, delivery) live in config.js. */
+(function () {
+  "use strict";
+  const CFG = window.YEN_CONFIG;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const naira = (n) => "₦" + Number(n).toLocaleString("en-NG");
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const accentVar = { orange: "var(--orange)", sprout: "var(--sprout)", wheat: "var(--wheat)", leaf: "var(--leaf)" };
+
+  /* ---------------- header & nav ---------------- */
+  const header = $(".site-header");
+  const onScroll = () => header.classList.toggle("solid", window.scrollY > 40);
+  onScroll(); window.addEventListener("scroll", onScroll, { passive: true });
+  const menuBtn = $("[data-menu]");
+  menuBtn.addEventListener("click", () => {
+    const open = document.body.classList.toggle("menu-open");
+    menuBtn.setAttribute("aria-expanded", String(open));
+  });
+  $$("#nav a").forEach((a) => a.addEventListener("click", () => {
+    document.body.classList.remove("menu-open"); menuBtn.setAttribute("aria-expanded", "false");
+  }));
+  $$("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
+
+  /* reveal on scroll */
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
+    $$(".reveal").forEach((el) => io.observe(el));
+  } else $$(".reveal").forEach((el) => el.classList.add("in"));
+
+  /* toast */
+  const toastEl = $("#toast"); let toastT;
+  const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 2400); };
+
+  /* ---------------- products ---------------- */
+  const grid = $("#products");
+  const findProduct = (pid) => CFG.products.find((p) => p.id === pid);
+  const findVariant = (p, vid) => p && p.variants.find((v) => v.id === vid);
+
+  function renderProducts(filter = "all") {
+    grid.innerHTML = CFG.products
+      .filter((p) => filter === "all" || p.division === filter)
+      .map((p) => {
+        const v0 = p.variants[0];
+        const variants = p.variants.map((v, i) => `
+          <label><input type="radio" name="v-${p.id}" value="${v.id}" ${i === 0 ? "checked" : ""} data-price="${v.price}">
+          <span>${esc(v.label)}</span></label>`).join("");
+        return `
+        <article class="product ${p.available ? "" : "soon"}" style="--accent:${accentVar[p.accent] || "var(--leaf)"}" data-pid="${p.id}">
+          <div class="media">
+            <picture><source type="image/webp" srcset="${p.image}.webp"><img src="${p.image}.jpg" alt="${esc(p.name)}" loading="lazy" width="640" height="640"></picture>
+            <span class="badge"><i></i>${esc(p.division)}</span>
+          </div>
+          <div class="body">
+            <h3>${esc(p.name)}</h3>
+            <p>${esc(p.blurb)}</p>
+            <div class="variants" role="radiogroup" aria-label="Size for ${esc(p.name)}">${variants}</div>
+            <div class="buy">
+              <span class="price" data-price>${naira(v0.price)}</span>
+              <span class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity">−</button><input type="number" min="1" max="99" value="1" aria-label="Quantity" data-qty><button type="button" data-step="1" aria-label="Increase quantity">+</button></span>
+            </div>
+            <div class="add-row">
+              ${p.available
+                ? `<button class="btn btn-leaf" type="button" data-add>Add to cart</button>`
+                : `<button class="btn btn-outline" type="button" disabled>Coming soon</button>`}
+            </div>
+          </div>
+        </article>`;
+      }).join("");
+  }
+  renderProducts();
+
+  $$("[data-filter]").forEach((b) => b.addEventListener("click", () => {
+    $$("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    renderProducts(b.dataset.filter);
+  }));
+
+  grid.addEventListener("change", (e) => {
+    if (e.target.matches('input[type="radio"]')) {
+      const card = e.target.closest(".product");
+      $("[data-price]", card).textContent = naira(e.target.dataset.price);
+    }
+  });
+  grid.addEventListener("click", (e) => {
+    const card = e.target.closest(".product"); if (!card) return;
+    const qty = $("[data-qty]", card);
+    const step = e.target.closest("[data-step]");
+    if (step) { qty.value = Math.min(99, Math.max(1, (parseInt(qty.value, 10) || 1) + Number(step.dataset.step))); return; }
+    if (e.target.closest("[data-add]")) {
+      const vid = $('input[type="radio"]:checked', card).value;
+      addToCart(card.dataset.pid, vid, Math.max(1, parseInt(qty.value, 10) || 1));
+      qty.value = 1;
+    }
+  });
+
+  /* ---------------- cart state ---------------- */
+  const KEY = "yenfarms-cart-v1";
+  let cart = [];
+  try { cart = JSON.parse(localStorage.getItem(KEY)) || []; } catch (_) { cart = []; }
+  cart = cart.filter((l) => findVariant(findProduct(l.pid), l.vid));
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch (_) {} updateCount(); };
+  const lineInfo = (l) => { const p = findProduct(l.pid), v = findVariant(p, l.vid); return { p, v, total: v.price * l.qty }; };
+  const subtotal = () => cart.reduce((s, l) => s + lineInfo(l).total, 0);
+  const itemCount = () => cart.reduce((s, l) => s + l.qty, 0);
+  function updateCount() { $$("[data-cart-count]").forEach((el) => (el.textContent = itemCount())); }
+  updateCount();
+
+  function addToCart(pid, vid, qty) {
+    const ex = cart.find((l) => l.pid === pid && l.vid === vid);
+    if (ex) ex.qty = Math.min(99, ex.qty + qty); else cart.push({ pid, vid, qty });
+    save();
+    const { p, v } = lineInfo({ pid, vid, qty });
+    toast(`Added ${qty} × ${p.name} (${v.label})`);
+    if (view === "cart" && isOpen()) renderCart();
+  }
+
+  /* ---------------- drawer ---------------- */
+  const drawer = $("#cart"), body = $("#cart-body"), totals = $("#cart-totals");
+  let view = "cart", lastFocus = null;
+  const isOpen = () => document.body.classList.contains("cart-open");
+  function openCart() {
+    lastFocus = document.activeElement; view = "cart"; renderCart();
+    document.body.classList.add("cart-open"); drawer.setAttribute("aria-hidden", "false");
+    setTimeout(() => $(".icon-btn", drawer).focus(), 50);
+  }
+  function closeCart() {
+    document.body.classList.remove("cart-open"); drawer.setAttribute("aria-hidden", "true");
+    if (lastFocus) lastFocus.focus();
+  }
+  $$("[data-open-cart]").forEach((b) => b.addEventListener("click", openCart));
+  $$("[data-close-cart]").forEach((b) => b.addEventListener("click", closeCart));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) closeCart(); });
+
+  function renderCart() {
+    view = "cart";
+    $("#cart-title").textContent = "Your order";
+    if (!cart.length) {
+      body.innerHTML = `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h13l-1.5 8.5a2 2 0 0 1-2 1.5H9.4a2 2 0 0 1-2-1.6L5.2 4H3"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>
+        <p>Your cart is empty.</p><a class="btn btn-leaf" href="#shop" data-close-cart-link>Browse products</a></div>`;
+      $("[data-close-cart-link]", body).addEventListener("click", closeCart);
+      totals.hidden = true; return;
+    }
+    body.innerHTML = cart.map((l, i) => {
+      const { p, v, total } = lineInfo(l);
+      return `<div class="line">
+        <img src="${p.image}.jpg" alt="" width="64" height="64">
+        <div><b>${esc(p.name)}</b><small>${esc(v.label)} · ${naira(v.price)}</small>
+          <div style="margin-top:8px"><span class="qty"><button type="button" data-line-step="-1" data-i="${i}" aria-label="Decrease">−</button><input type="number" min="1" max="99" value="${l.qty}" data-line-qty="${i}" aria-label="Quantity"><button type="button" data-line-step="1" data-i="${i}" aria-label="Increase">+</button></span></div></div>
+        <div class="right"><b>${naira(total)}</b><button class="remove" type="button" data-remove="${i}">Remove</button></div>
+      </div>`;
+    }).join("");
+    totals.hidden = false;
+    totals.innerHTML = `<div class="t"><span>Subtotal</span><b>${naira(subtotal())}</b></div>
+      <p class="notice" style="margin:0 0 14px">Delivery is added at checkout.</p>
+      <button class="btn btn-primary btn-block" type="button" data-checkout>Checkout</button>`;
+    $("[data-checkout]", totals).addEventListener("click", renderCheckout);
+  }
+  body.addEventListener("click", (e) => {
+    const st = e.target.closest("[data-line-step]");
+    if (st) { const l = cart[st.dataset.i]; l.qty = Math.min(99, Math.max(1, l.qty + Number(st.dataset.lineStep))); save(); renderCart(); return; }
+    const rm = e.target.closest("[data-remove]");
+    if (rm) { cart.splice(Number(rm.dataset.remove), 1); save(); renderCart(); }
+  });
+  body.addEventListener("change", (e) => {
+    if (e.target.matches("[data-line-qty]")) { const l = cart[e.target.dataset.lineQty]; l.qty = Math.min(99, Math.max(1, parseInt(e.target.value, 10) || 1)); save(); renderCart(); }
+  });
+
+  /* ---------------- checkout ---------------- */
+  const form = { name: "", phone: "", email: "", delivery: CFG.delivery[0].id, address: "", notes: "" };
+  const deliveryOpt = () => CFG.delivery.find((d) => d.id === form.delivery);
+
+  function renderCheckout() {
+    view = "checkout";
+    $("#cart-title").textContent = "Checkout";
+    const hasKey = !!(CFG.paystackPublicKey && CFG.paystackPublicKey.startsWith("pk_"));
+    body.innerHTML = `
+      <button class="remove" type="button" data-back style="margin:14px 0 4px">← Back to cart</button>
+      <form class="checkout" id="checkout-form" novalidate>
+        <h4>Your details</h4>
+        <div class="field"><label for="co-name">Full name</label><input id="co-name" name="name" required autocomplete="name" value="${esc(form.name)}"></div>
+        <div class="field"><label for="co-phone">Phone / WhatsApp</label><input id="co-phone" name="phone" type="tel" required autocomplete="tel" inputmode="tel" value="${esc(form.phone)}"></div>
+        <div class="field"><label for="co-email">Email ${hasKey ? "(for your payment receipt)" : "(optional)"}</label><input id="co-email" name="email" type="email" autocomplete="email" value="${esc(form.email)}"></div>
+        <h4>Delivery</h4>
+        <div class="field"><label for="co-delivery">Delivery option</label>
+          <select id="co-delivery" name="delivery">${CFG.delivery.map((d) => `<option value="${d.id}" ${d.id === form.delivery ? "selected" : ""}>${esc(d.label)}${d.fee ? " — " + naira(d.fee) : d.fee === 0 ? " — Free" : ""}</option>`).join("")}</select></div>
+        <div class="field" data-address-field><label for="co-address">Delivery address</label><textarea id="co-address" name="address" autocomplete="street-address">${esc(form.address)}</textarea></div>
+        <div class="field"><label for="co-notes">Notes (optional)</label><input id="co-notes" name="notes" value="${esc(form.notes)}"></div>
+      </form>`;
+    $("[data-back]", body).addEventListener("click", renderCart);
+    const f = $("#checkout-form");
+    const sync = () => { Object.keys(form).forEach((k) => { if (f.elements[k]) form[k] = f.elements[k].value.trim(); }); renderCheckoutTotals(hasKey); };
+    f.addEventListener("input", sync); f.addEventListener("change", sync);
+    renderCheckoutTotals(hasKey);
+    setTimeout(() => $("#co-name").focus(), 30);
+  }
+
+  function renderCheckoutTotals(hasKey) {
+    const d = deliveryOpt();
+    const addrField = $("[data-address-field]", body);
+    if (addrField) addrField.hidden = d.id === "pickup";
+    const feeKnown = d.fee !== null;
+    const grand = subtotal() + (d.fee || 0);
+    const canPayOnline = hasKey && feeKnown;
+    totals.innerHTML = `
+      <div class="t"><span>Subtotal</span><span>${naira(subtotal())}</span></div>
+      <div class="t"><span>Delivery</span><span>${feeKnown ? (d.fee ? naira(d.fee) : "Free") : "To be confirmed"}</span></div>
+      <div class="t grand"><span>Total</span><span>${naira(grand)}${feeKnown ? "" : " + delivery"}</span></div>
+      <div class="pay-btns">
+        ${canPayOnline ? `<button class="btn btn-primary btn-block" type="button" data-pay>Pay ${naira(grand)} securely</button>` : ""}
+        <button class="btn ${canPayOnline ? "btn-outline" : "btn-wa"} btn-block" type="button" data-wa>Order on WhatsApp</button>
+      </div>
+      <p class="notice">${canPayOnline
+        ? "Pay by card, bank transfer or USSD through Paystack. Or send your order on WhatsApp and pay on confirmation."
+        : feeKnown
+          ? "Send your order on WhatsApp. We confirm stock and delivery, then send payment details."
+          : "We will confirm the delivery fee on WhatsApp before you pay."}</p>`;
+    const pay = $("[data-pay]", totals); if (pay) pay.addEventListener("click", payOnline);
+    $("[data-wa]", totals).addEventListener("click", () => { if (validate(false)) sendWhatsApp(newRef(), "Pay on confirmation"); });
+  }
+
+  function validate(needEmail) {
+    const f = $("#checkout-form");
+    const errs = [];
+    if (!form.name) errs.push(["co-name", "Please enter your name."]);
+    if (!/^[+\d][\d\s-]{6,}$/.test(form.phone)) errs.push(["co-phone", "Please enter a phone number we can reach you on."]);
+    if (needEmail && !/^\S+@\S+\.\S+$/.test(form.email)) errs.push(["co-email", "Paystack needs an email address for your receipt."]);
+    if (form.delivery !== "pickup" && form.address.length < 6) errs.push(["co-address", "Please enter a delivery address."]);
+    $$(".field input,.field textarea", f).forEach((i) => i.removeAttribute("aria-invalid"));
+    if (errs.length) {
+      errs.forEach(([id]) => $("#" + id).setAttribute("aria-invalid", "true"));
+      toast(errs[0][1]); $("#" + errs[0][0]).focus(); return false;
+    }
+    return true;
+  }
+
+  const newRef = () => {
+    const d = new Date(); const pad = (n) => String(n).padStart(2, "0");
+    return `YF-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  };
+
+  function orderText(ref, payment) {
+    const d = deliveryOpt();
+    const lines = cart.map((l) => { const { p, v, total } = lineInfo(l); return `• ${l.qty} × ${p.name} (${v.label}) — ${naira(total)}`; });
+    return [
+      `New order ${ref} — Yen Farms Consult website`, "",
+      ...lines, "",
+      `Subtotal: ${naira(subtotal())}`,
+      `Delivery: ${d.label}${d.fee === null ? " (fee to confirm)" : d.fee ? " — " + naira(d.fee) : " — Free"}`,
+      `Total: ${naira(subtotal() + (d.fee || 0))}${d.fee === null ? " + delivery" : ""}`,
+      `Payment: ${payment}`, "",
+      `Name: ${form.name}`, `Phone: ${form.phone}`,
+      form.email ? `Email: ${form.email}` : null,
+      d.id !== "pickup" ? `Address: ${form.address}` : null,
+      form.notes ? `Notes: ${form.notes}` : null,
+    ].filter((x) => x !== null).join("\n");
+  }
+  function sendWhatsApp(ref, payment) {
+    const url = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(orderText(ref, payment))}`;
+    window.open(url, "_blank", "noopener");
+    if (payment === "Pay on confirmation") renderSuccess(ref, false);
+  }
+
+  /* Paystack inline checkout (loaded only when needed) */
+  function loadPaystack() {
+    return new Promise((res, rej) => {
+      if (window.PaystackPop) return res();
+      const s = document.createElement("script");
+      s.src = "https://js.paystack.co/v2/inline.js"; s.onload = res; s.onerror = () => rej(new Error("Paystack could not load"));
+      document.head.appendChild(s);
+    });
+  }
+  async function payOnline() {
+    if (!validate(true)) return;
+    const ref = newRef(), d = deliveryOpt();
+    const amountKobo = (subtotal() + (d.fee || 0)) * 100;
+    try { await loadPaystack(); } catch (e) { toast("Online payment is unavailable right now. Please order on WhatsApp."); return; }
+    const popup = new window.PaystackPop();
+    popup.newTransaction({
+      key: CFG.paystackPublicKey,
+      email: form.email,
+      amount: amountKobo,
+      currency: "NGN",
+      reference: ref,
+      metadata: {
+        custom_fields: [
+          { display_name: "Customer", variable_name: "customer", value: form.name },
+          { display_name: "Phone", variable_name: "phone", value: form.phone },
+          { display_name: "Delivery", variable_name: "delivery", value: d.label + (d.id !== "pickup" ? " — " + form.address : "") },
+          { display_name: "Items", variable_name: "items", value: cart.map((l) => { const { p, v } = lineInfo(l); return `${l.qty}x ${p.name} ${v.label}`; }).join("; ") },
+        ],
+      },
+      onSuccess: (t) => renderSuccess(t.reference || ref, true),
+      onCancel: () => toast("Payment cancelled. Your cart is saved."),
+    });
+  }
+
+  function renderSuccess(ref, paid) {
+    const text = orderText(ref, paid ? `Paid online (Paystack ref ${ref})` : "Pay on confirmation");
+    view = "success";
+    $("#cart-title").textContent = paid ? "Payment received" : "Order sent";
+    body.innerHTML = `<div class="success">
+      <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div>
+      <h3>Thank you, ${esc(form.name.split(" ")[0] || "")}!</h3>
+      <p style="color:var(--muted);margin-top:10px">Your order reference is <b>${esc(ref)}</b>.
+      ${paid ? "We have received your payment and will call you to arrange delivery." : "Finish sending the WhatsApp message and we will confirm your order and payment details."}</p>
+      ${paid ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(text)}">Send order details on WhatsApp</a>` : ""}
+    </div>`;
+    totals.hidden = true;
+    cart = []; save();
+  }
+
+  /* ---------------- farmers programme form ---------------- */
+  const ff = $("#farmer-form");
+  ff.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = (n) => ff.elements[n].value.trim();
+    const missing = ["name", "phone", "lga"].find((n) => !v(n));
+    if (missing) { ff.elements[missing].focus(); ff.elements[missing].setAttribute("aria-invalid", "true"); toast("Please fill in your name, phone and LGA."); return; }
+    const msg = [
+      "Farmers Programme — registration of interest", "",
+      `Name: ${v("name")}`, `Phone: ${v("phone")}`, `LGA / community: ${v("lga")}`,
+      `Main crop: ${v("crop")}`, `Farm size: ${v("size")}`,
+    ].join("\n");
+    window.open(`https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+    toast("Opening WhatsApp…");
+  });
+})();
