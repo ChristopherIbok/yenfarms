@@ -1,0 +1,7 @@
+# Send the old Netlify address to the real domain (one address for Google).
+https://yenfarms.netlify.app/*  https://yenfarms.com/:splat  301!
+http://yenfarms.netlify.app/*   https://yenfarms.com/:splat  301!
+
+# Source/back-end files don't need to be public web pages.
+/backend/*  /404.html  404
+/README.md  /404.html  404

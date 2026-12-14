@@ -57,12 +57,9 @@ See [backend/SETUP.md](backend/SETUP.md). It's a free Google Apps Script on a Go
 1. Upload this folder as the site root.
 2. There is no build step and no build command.
 
-**Domain `www.yenfarms.com`:**
-1. Register the domain (paid, about ₦15–25k a year).
-2. Point it at the host using that host's "custom domain" setting.
-3. The host provides HTTPS for free.
+**Domain:** the site is live at https://yenfarms.com on Netlify, which auto-deploys every push to `main`. `www` and the old `yenfarms.netlify.app` address both redirect there (`_redirects`), and Netlify renews the HTTPS certificate on its own.
 
-If the domain will be different, update the `canonical`, `og:` and schema URLs in `index.html`.
+If the domain ever changes, update the URLs in `index.html`, `sitemap.xml`, `robots.txt` and `_redirects`.
 
 ## Preview locally
 
@@ -96,7 +93,7 @@ What's already in place:
 - Product text in the HTML itself, image alt text and sizes, and a preloaded hero image.
 - `sitemap.xml`, `robots.txt`, `site.webmanifest`, PNG icons and a branded `404.html`.
 
-The site's address is set to **https://yenfarms.netlify.app/**. If you move it to a custom domain such as yenfarms.com, replace that URL everywhere in `index.html`, `sitemap.xml` and `robots.txt`.
+The site's address is set to **https://yenfarms.com/**. If you move it to a custom domain such as yenfarms.com, replace that URL everywhere in `index.html`, `sitemap.xml` and `robots.txt`.
 
 Things only the business owner can do. These matter most for ranking:
 1. **Google Business Profile** (business.google.com). This is the biggest factor for searches like "garri Uyo".

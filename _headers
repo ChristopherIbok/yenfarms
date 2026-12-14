@@ -1,0 +1,14 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000
+
+# Photos and logos change rarely: let browsers keep them for a week.
+/assets/img/*
+  Cache-Control: public, max-age=604800
+
+# Prices must always be fresh.
+/assets/data/*
+  Cache-Control: public, max-age=0, must-revalidate
