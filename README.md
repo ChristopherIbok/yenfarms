@@ -71,3 +71,27 @@ assets/img/            logos (SVG), photos (JPG + WebP), og-image, icons
 ```
 
 The photos are AI-generated placeholders (Figma AI). Swap in real photos of the farm, factory and products as soon as you have them, keeping the same file names.
+
+## SEO (search engines)
+
+What's already in place:
+- A keyword-focused title and description: garri, cassava flour, fertilizer, Uyo, Akwa Ibom.
+- Open Graph and Twitter preview tags.
+- Structured data: LocalBusiness/Organization, WebSite and FAQPage. Product and price data switches on when you set `pricesConfirmed: true` in `config.js`.
+- A FAQ section aimed at real searches ("where to buy garri in Uyo", delivery, payment, bulk orders, the farmers programme).
+- Product text in the HTML itself, image alt text and sizes, and a preloaded hero image.
+- `sitemap.xml`, `robots.txt`, `site.webmanifest`, PNG icons and a branded `404.html`.
+
+The site's address is set to **https://christopheribok.github.io/yenfarms/**. If you move it to a custom domain such as yenfarms.com, replace that URL everywhere in `index.html`, `sitemap.xml` and `robots.txt`, and change `/yenfarms/` in `404.html`.
+
+Things only the business owner can do. These matter most for ranking:
+1. **Google Business Profile** (business.google.com). This is the biggest factor for searches like "garri Uyo".
+   - Add the address, phone, hours, photos, products and the website link.
+   - Ask happy customers for Google reviews.
+2. **Google Search Console** (search.google.com/search-console).
+   - Add a URL-prefix property for the site address and verify it with the HTML-tag method. Send me the tag and I'll add it.
+   - Submit `sitemap.xml`.
+3. **Bing Webmaster Tools.** Import the site from Search Console.
+4. **Social profiles.** Link Facebook, Instagram and the WhatsApp Business catalogue back to the site. Send me the profile URLs and I'll add them to the structured data (`sameAs`).
+5. **Listings.** Get listed in Nigerian directories (VConnect, BusinessList.ng, Akwa Ibom business groups) with exactly the same name, address and phone as on the site.
+6. **Photos.** Replace the AI placeholder photos with real ones, keeping the file names.

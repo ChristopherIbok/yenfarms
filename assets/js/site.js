@@ -23,6 +23,16 @@
   }));
   $$("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
 
+  /* logo → back to the top of the page (works from any scroll position) */
+  $$("[data-home]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();
+    document.body.classList.remove("menu-open"); menuBtn.setAttribute("aria-expanded", "false");
+    if (document.body.classList.contains("cart-open")) closeCart();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  }));
+
   /* reveal on scroll */
   if ("IntersectionObserver" in window) {
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
@@ -70,6 +80,40 @@
       }).join("");
   }
   renderProducts();
+
+  /* Product structured data for Google (only once real prices are confirmed in config.js) */
+  if (CFG.pricesConfirmed) {
+    const base = document.querySelector('link[rel="canonical"]').href;
+    const ld = {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Yen Farms Consult products",
+      itemListElement: CFG.products.map((p, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        item: {
+          "@type": "Product",
+          name: p.name,
+          description: p.blurb,
+          image: new URL(p.image + ".jpg", base).href,
+          category: p.division,
+          brand: { "@type": "Brand", name: "Yen Farms" },
+          offers: {
+            "@type": "AggregateOffer",
+            priceCurrency: "NGN",
+            lowPrice: Math.min(...p.variants.map((v) => v.price)),
+            highPrice: Math.max(...p.variants.map((v) => v.price)),
+            offerCount: p.variants.length,
+            availability: p.available ? "https://schema.org/InStock" : "https://schema.org/PreOrder",
+            seller: { "@id": base + "#business" },
+          },
+        },
+      })),
+    };
+    const tag = document.createElement("script");
+    tag.type = "application/ld+json"; tag.textContent = JSON.stringify(ld);
+    document.head.appendChild(tag);
+  }
 
   $$("[data-filter]").forEach((b) => b.addEventListener("click", () => {
     $$("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));

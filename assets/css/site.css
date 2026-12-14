@@ -274,3 +274,15 @@ p{margin:0 0 1em}
   .foot-grid{grid-template-columns:1fr}
   .card-form{padding:26px}
 }
+
+/* ---------- FAQ ---------- */
+.faq-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;align-items:start}
+.faq .lead a{color:var(--leaf);font-weight:600}
+.faq-list{display:grid;gap:12px}
+.faq-item{background:var(--white);border-radius:var(--r);padding:0 24px;box-shadow:var(--shadow-sm)}
+.faq-item summary{list-style:none;cursor:pointer;padding:20px 32px 20px 0;font-weight:600;color:var(--leaf-ink);position:relative}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary::after{content:"+";position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:1.4rem;color:var(--orange);transition:transform .25s var(--ease)}
+.faq-item[open] summary::after{transform:translateY(-50%) rotate(45deg)}
+.faq-item p{margin:0;padding:0 0 22px;color:var(--muted);font-size:.95rem}
+@media (max-width:900px){.faq-grid{grid-template-columns:1fr;gap:32px}}

@@ -21,6 +21,10 @@ window.YEN_CONFIG = {
      Never put the SECRET key (sk_...) in this file.                        */
   paystackPublicKey: "",
 
+  /* Set to true once the prices below are the real ones. Google then gets
+     product + price data for search results. Keep false while prices are placeholders. */
+  pricesConfirmed: false,
+
   /* ---- Delivery ------------------------------------------------------- */
   delivery: [
     { id: "pickup", label: "Pick up — No. 4 Utang Street, Uyo", fee: 0 },
