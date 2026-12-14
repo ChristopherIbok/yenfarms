@@ -14,12 +14,18 @@ A one-page static site with a working shop. It needs no server or database, so i
 ## How a customer buys
 
 1. Add products to the cart. The cart is saved in their browser.
-2. At checkout, enter name, phone, delivery option and address.
-3. Pay one of two ways:
-   - **Pay online with Paystack:** card, bank transfer or USSD. The money goes straight to the business's Paystack account, and Paystack emails a receipt.
-   - **Order on WhatsApp:** the whole order is sent as a message to +234 813 599 2891. You confirm it and send payment details.
+2. At checkout, enter name, phone, delivery option and address, then choose how to pay:
+   - **Bank transfer** (we send account details when we confirm) or **pay on delivery/pickup**. The customer presses **Place order**; no WhatsApp is needed.
+   - **Pay now online with Paystack** (card, transfer, USSD). This option appears once the Paystack key is added.
+   - **Or order on WhatsApp.** This sends the whole order as a message to +234 813 599 2891.
 
-Each order gets a reference such as `YF-20261214-AB12C`. It appears in the WhatsApp message and on the Paystack transaction.
+Each order gets a reference such as `YF-20261214-AB12C`.
+
+**Where website orders arrive:**
+- If the Google Sheet back-end is set up, orders go to the sheet and to your email (see `backend/SETUP.md`).
+- Otherwise they arrive in **Netlify → your site → Forms → "order"**. Farmer sign-ups appear under **"farmer"**.
+- To get an email for each one: Netlify → Site configuration → Notifications → Emails and webhooks → Form submission notifications → Add email notification.
+- **One-time step:** in Netlify go to **Forms** and click **Enable form detection**, then redeploy (Deploys → Trigger deploy). Until you do this, Netlify won't accept the forms.
 
 ## Before going live
 

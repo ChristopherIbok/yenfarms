@@ -31,7 +31,7 @@ var SHEETS = {
   log: { name: "Log", headers: ["Date", "Type", "Detail"] },
 };
 
-var ORDER_STATUSES = ["New (WhatsApp)", "Awaiting online payment", "PAID", "CHECK PAYMENT",
+var ORDER_STATUSES = ["New (website)", "New (WhatsApp)", "Awaiting online payment", "PAID", "CHECK PAYMENT",
                       "Confirmed", "Dispatched", "Delivered", "Cancelled"];
 var COL = { status: 3, paid: 14, channel: 15, paidAt: 16 }; // 1-based columns in Orders
 
@@ -87,8 +87,11 @@ function recordOrder_(d) {
   if (!calc.ok) return calc;
   if (calc.delivery.id !== "pickup" && address.length < 6) return { ok: false, error: "address_required" };
 
-  var method = d.payment === "paystack" ? "Paystack (online)" : "WhatsApp (pay on confirmation)";
-  var status = d.payment === "paystack" ? "Awaiting online payment" : "New (WhatsApp)";
+  var method = d.payment === "paystack" ? "Paystack (online)"
+             : d.payment === "web" ? "Website — " + (clean_(d.payMethod, 80) || "pay on confirmation")
+             : "WhatsApp (pay on confirmation)";
+  var status = d.payment === "paystack" ? "Awaiting online payment"
+             : d.payment === "web" ? "New (website)" : "New (WhatsApp)";
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -234,7 +237,7 @@ function setup() {
   farmers.getRange("G2:G").setDataValidation(SpreadsheetApp.newDataValidation()
     .requireValueInList(["New", "Called", "Visited", "Enrolled", "Not now"], true).setAllowInvalid(true).build());
   var rules = [
-    ["PAID", "#D9EAD3"], ["CHECK PAYMENT", "#F4CCCC"], ["New (WhatsApp)", "#FFF2CC"], ["Cancelled", "#EEEEEE"],
+    ["PAID", "#D9EAD3"], ["CHECK PAYMENT", "#F4CCCC"], ["New (WhatsApp)", "#FFF2CC"], ["New (website)", "#FFF2CC"], ["Cancelled", "#EEEEEE"],
   ].map(function (r) {
     return SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(r[0]).setBackground(r[1])
       .setRanges([orders.getRange("C2:C")]).build();
@@ -309,7 +312,8 @@ function orderEmail_(ref, status, method, name, phone, email, calc, address, not
     "\nDelivery fee: " + (calc.feeKnown ? naira_(calc.fee) : "to confirm") +
     "\nTotal: " + naira_(calc.total) + (calc.feeKnown ? "" : " + delivery") +
     (notes ? "\nNotes: " + notes : "") +
-    "\n\nThe customer was sent to WhatsApp to confirm. Open the sheet: " + SpreadsheetApp.getActive().getUrl();
+    "\n\n" + (status === "New (website)" ? "Placed on the website: call or message the customer to confirm." : "The customer was sent to WhatsApp to confirm.") +
+    " Open the sheet: " + SpreadsheetApp.getActive().getUrl();
 }
 
 function rateOk_() {

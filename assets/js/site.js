@@ -242,13 +242,27 @@
   });
 
   /* ---------------- checkout ---------------- */
-  const form = { name: "", phone: "", email: "", delivery: CFG.delivery[0].id, address: "", notes: "", website: "" };
+  const form = { name: "", phone: "", email: "", delivery: CFG.delivery[0].id, address: "", notes: "", pay: "transfer", website: "" };
   const deliveryOpt = () => CFG.delivery.find((d) => d.id === form.delivery);
+  const hasPaystack = () => !!(CFG.paystackPublicKey && CFG.paystackPublicKey.startsWith("pk_"));
+  const PAY_LABELS = {
+    transfer: "Bank transfer: we send account details when we confirm",
+    cod: "Pay on delivery or pickup (cash, POS or transfer)",
+    online: "Pay now online with Paystack (card, transfer, USSD)",
+  };
+  function payOptions() {
+    const d = deliveryOpt();
+    const opts = ["transfer"];
+    if (d.id !== "nigeria") opts.push("cod");            // no cash-on-delivery for interstate couriers
+    if (hasPaystack() && d.fee !== null) opts.unshift("online");
+    if (!opts.includes(form.pay)) form.pay = opts[0];
+    return opts;
+  }
 
   function renderCheckout() {
     view = "checkout";
     $("#cart-title").textContent = "Checkout";
-    const hasKey = !!(CFG.paystackPublicKey && CFG.paystackPublicKey.startsWith("pk_"));
+    const hasKey = hasPaystack();
     body.innerHTML = `
       <button class="remove" type="button" data-back style="margin:14px 0 4px">← Back to cart</button>
       <form class="checkout" id="checkout-form" novalidate>
@@ -261,37 +275,47 @@
           <select id="co-delivery" name="delivery">${CFG.delivery.map((d) => `<option value="${d.id}" ${d.id === form.delivery ? "selected" : ""}>${esc(d.label)}${d.fee ? " — " + naira(d.fee) : d.fee === 0 ? " — Free" : ""}</option>`).join("")}</select></div>
         <div class="field" data-address-field><label for="co-address">Delivery address</label><textarea id="co-address" name="address" autocomplete="street-address">${esc(form.address)}</textarea></div>
         <div class="field"><label for="co-notes">Notes (optional)</label><input id="co-notes" name="notes" value="${esc(form.notes)}"></div>
+        <h4>Payment</h4>
+        <div class="field"><label for="co-pay">How will you pay?</label><select id="co-pay" name="pay" data-pay-select></select></div>
         <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
       </form>`;
     $("[data-back]", body).addEventListener("click", renderCart);
     const f = $("#checkout-form");
-    const sync = () => { Object.keys(form).forEach((k) => { if (f.elements[k]) form[k] = f.elements[k].value.trim(); }); renderCheckoutTotals(hasKey); };
+    const sync = () => { Object.keys(form).forEach((k) => { if (f.elements[k]) form[k] = f.elements[k].value.trim(); }); renderCheckoutTotals(); };
     f.addEventListener("input", sync); f.addEventListener("change", sync);
-    renderCheckoutTotals(hasKey);
+    renderCheckoutTotals();
     setTimeout(() => $("#co-name").focus(), 30);
   }
 
-  function renderCheckoutTotals(hasKey) {
+  function renderCheckoutTotals() {
     const d = deliveryOpt();
     const addrField = $("[data-address-field]", body);
     if (addrField) addrField.hidden = d.id === "pickup";
+    const sel = $("[data-pay-select]", body);
+    if (sel) {
+      const opts = payOptions();
+      sel.innerHTML = opts.map((o) => `<option value="${o}" ${o === form.pay ? "selected" : ""}>${esc(PAY_LABELS[o])}</option>`).join("");
+    }
     const feeKnown = d.fee !== null;
     const grand = subtotal() + (d.fee || 0);
-    const canPayOnline = hasKey && feeKnown;
+    const online = form.pay === "online";
     totals.innerHTML = `
       <div class="t"><span>Subtotal</span><span>${naira(subtotal())}</span></div>
       <div class="t"><span>Delivery</span><span>${feeKnown ? (d.fee ? naira(d.fee) : "Free") : "To be confirmed"}</span></div>
       <div class="t grand"><span>Total</span><span>${naira(grand)}${feeKnown ? "" : " + delivery"}</span></div>
       <div class="pay-btns">
-        ${canPayOnline ? `<button class="btn btn-primary btn-block" type="button" data-pay>Pay ${naira(grand)} securely</button>` : ""}
-        <button class="btn ${canPayOnline ? "btn-outline" : "btn-wa"} btn-block" type="button" data-wa>Order on WhatsApp</button>
+        ${online
+          ? `<button class="btn btn-primary btn-block" type="button" data-pay>Pay ${naira(grand)} securely</button>`
+          : `<button class="btn btn-primary btn-block" type="button" data-place>Place order</button>`}
+        <button class="btn btn-outline btn-block" type="button" data-wa>Or order on WhatsApp</button>
       </div>
-      <p class="notice">${canPayOnline
-        ? "Pay by card, bank transfer or USSD through Paystack. Or send your order on WhatsApp and pay on confirmation."
+      <p class="notice">${online
+        ? "You'll pay through Paystack's secure window. We never see your card details."
         : feeKnown
-          ? "Send your order on WhatsApp. We confirm stock and delivery, then send payment details."
-          : "We will confirm the delivery fee on WhatsApp before you pay."}</p>`;
+          ? "No payment now. We call or message you to confirm stock and delivery, then you pay " + (form.pay === "cod" ? "on delivery or pickup." : "by bank transfer.")
+          : "No payment now. We confirm the delivery fee with you before you pay."}</p>`;
     const pay = $("[data-pay]", totals); if (pay) pay.addEventListener("click", payOnline);
+    const place = $("[data-place]", totals); if (place) place.addEventListener("click", placeOrder);
     $("[data-wa]", totals).addEventListener("click", () => { if (validate(false)) sendWhatsApp(newRef(), "Pay on confirmation"); });
   }
 
@@ -338,10 +362,48 @@
       customer: { name: form.name, phone: form.phone, email: form.email, address: form.address, notes: form.notes },
     };
   }
+  /* Netlify Forms: works on the live Netlify site with no server of our own.
+     Must be a urlencoded POST to "/" with the hidden form's name. */
+  function netlifySubmit(formName, fields) {
+    const data = new URLSearchParams({ "form-name": formName, ...fields });
+    return fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: data.toString() })
+      .then((r) => r.ok).catch(() => false);
+  }
+
+  /* "Place order": the order goes straight to Yen Farms from the website. Uses the
+     Google Sheet back-end when it's set up, and Netlify Forms otherwise (or if it fails). */
+  async function placeOrder() {
+    if (!validate(false)) return;
+    const ref = newRef(), d = deliveryOpt();
+    const btn = $("[data-place]", totals);
+    if (btn) { btn.disabled = true; btn.textContent = "Placing order…"; }
+    let ok = false;
+    if (CFG.backendUrl) {
+      const res = await api({ ...orderPayload(ref, "web"), payMethod: PAY_LABELS[form.pay] });
+      if (res && res.ok === false && res.error !== "server_error" && res.error !== "busy") {
+        toast("Please check your order details and try again."); renderCheckoutTotals(); return;
+      }
+      ok = !!(res && res.ok);
+    }
+    if (!ok) {
+      ok = await netlifySubmit("order", {
+        reference: ref, name: form.name, phone: form.phone, email: form.email,
+        delivery: d.label, address: d.id === "pickup" ? "" : form.address,
+        items: cart.map((l) => { const { p, v, total } = lineInfo(l); return `${l.qty} × ${p.name} (${v.label}) — ${naira(total)}`; }).join("\n"),
+        subtotal: naira(subtotal()), delivery_fee: d.fee === null ? "To confirm" : naira(d.fee || 0),
+        total: naira(subtotal() + (d.fee || 0)) + (d.fee === null ? " + delivery" : ""),
+        payment: PAY_LABELS[form.pay], notes: form.notes, website: form.website,
+      });
+    }
+    if (ok) { renderSuccess(ref, "web"); return; }
+    renderCheckoutTotals();
+    toast("Sorry, your order didn't go through. Please try again, or order on WhatsApp.");
+  }
+
   function sendWhatsApp(ref, payment) {
     api(orderPayload(ref, "whatsapp"));            // saved to the order sheet in the background
     const url = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(orderText(ref, payment))}`;
-    if (payment === "Pay on confirmation") renderSuccess(ref, false); // shows a "Send on WhatsApp" button too
+    if (payment === "Pay on confirmation") renderSuccess(ref, "whatsapp"); // shows a "Send on WhatsApp" button too
     openWhatsApp(url);                             // straight from the click, so popup blockers allow it
   }
 
@@ -364,7 +426,7 @@
       api(orderPayload(ref, "paystack"), 8000),
       loadPaystack().catch(() => null),
     ]);
-    if (payBtn) renderCheckoutTotals(true);
+    if (payBtn) renderCheckoutTotals();
     if (!window.PaystackPop) { toast("Online payment is unavailable right now. Please order on WhatsApp."); return; }
     if (saved && saved.ok === false) { toast("We couldn't process this order. Please check your details or order on WhatsApp."); return; }
     if (saved && saved.ok && saved.total !== total) {
@@ -399,23 +461,27 @@
     totals.hidden = true;
     let res = await api({ action: "verify", ref });
     if (res && res.status === "not_found") { await new Promise((r) => setTimeout(r, 2500)); res = await api({ action: "verify", ref }); }
-    renderSuccess(ref, true, res && res.status);
+    renderSuccess(ref, "paid", res && res.status);
   }
 
-  function renderSuccess(ref, paid, verified) {
-    const text = orderText(ref, paid ? `Paid online (Paystack ref ${ref})` : "Pay on confirmation");
+  function renderSuccess(ref, mode, verified) {
+    const paid = mode === "paid", web = mode === "web";
+    const text = orderText(ref, paid ? `Paid online (Paystack ref ${ref})` : web ? PAY_LABELS[form.pay] : "Pay on confirmation");
+    const phone = form.phone;
     view = "success";
-    $("#cart-title").textContent = paid ? "Payment received" : "Order sent";
+    $("#cart-title").textContent = paid ? "Payment received" : web ? "Order received" : "Order sent";
     body.innerHTML = `<div class="success">
       <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div>
       <h3>Thank you, ${esc(form.name.split(" ")[0] || "")}!</h3>
       <p style="color:var(--muted);margin-top:10px">Your order reference is <b>${esc(ref)}</b>.
-      ${!paid ? "Your order is ready in WhatsApp. <b>Press Send</b> in WhatsApp so it reaches us, then we will confirm your order and payment details."
+      ${web ? `We've received your order and will call or message you on <b>${esc(phone)}</b> to confirm stock, delivery and payment.`
+        : !paid ? "Your order is ready in WhatsApp. <b>Press Send</b> in WhatsApp so it reaches us, then we will confirm your order and payment details."
         : verified === "paid" ? "Your payment is confirmed. We will call you to arrange delivery."
         : verified === "amount_mismatch" ? "We received your payment but need to check the amount. We will call you shortly."
         : "We have received your payment and will call you to arrange delivery."}</p>
-      <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(text)}">${paid ? "Send order details on WhatsApp" : "Open WhatsApp to send my order"}</a>
-      ${paid ? "" : `<p class="notice">WhatsApp didn't open? Tap the button above, or call <a href="tel:+${CFG.business.whatsapp}">${esc(CFG.business.phone)}</a> and quote your reference.</p>`}
+      ${web ? `<p class="notice">Questions? Call <a href="tel:+${CFG.business.whatsapp}">${esc(CFG.business.phone)}</a> and quote your reference.</p>`
+        : `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(text)}">${paid ? "Send order details on WhatsApp" : "Open WhatsApp to send my order"}</a>`}
+      ${paid || web ? "" : `<p class="notice">WhatsApp didn't open? Tap the button above, or call <a href="tel:+${CFG.business.whatsapp}">${esc(CFG.business.phone)}</a> and quote your reference.</p>`}
     </div>`;
     totals.hidden = true;
     cart = []; save();
@@ -423,10 +489,6 @@
 
   /* ---------------- farmers programme form ---------------- */
   const ff = $("#farmer-form");
-  if (CFG.backendUrl) {
-    $("[data-farmer-submit]").textContent = "Register my interest";
-    $("[data-farmer-note]").textContent = "Your details go straight to the Yen Farms team. We only use them to contact you about the programme.";
-  }
   ff.addEventListener("submit", (e) => {
     e.preventDefault();
     const snap = {}; ["name", "phone", "lga", "crop", "size", "website"].forEach((n) => { snap[n] = ff.elements[n] ? ff.elements[n].value.trim() : ""; });
@@ -440,18 +502,19 @@
       `Main crop: ${v("crop")}`, `Farm size: ${v("size")}`,
     ].join("\n");
     const waUrl = `https://wa.me/${CFG.business.whatsapp}?text=${encodeURIComponent(msg)}`;
-    if (!CFG.backendUrl) { toast("Opening WhatsApp…"); openWhatsApp(waUrl); return; }
     const btn = $('button[type="submit"]', ff);
     btn.disabled = true; btn.textContent = "Sending…";
-    api({ action: "farmer", name: v("name"), phone: v("phone"), lga: v("lga"), crop: v("crop"), size: v("size"), website: v("website") })
-      .then((res) => {
-        if (res && res.ok) {
+    const fields = { name: v("name"), phone: v("phone"), lga: v("lga"), crop: v("crop"), size: v("size"), website: v("website") };
+    api({ action: "farmer", ...fields })
+      .then((res) => (res && res.ok) ? true : netlifySubmit("farmer", fields))
+      .then((ok) => {
+        if (ok) {
           ff.innerHTML = `<h3>Thank you, ${esc(v("name").split(" ")[0])}!</h3>
             <p>We've received your details and will call you on ${esc(v("phone"))} to arrange an orientation and a field visit.</p>
             <a class="btn btn-primary btn-block" href="${waUrl}" target="_blank" rel="noopener">Also message us on WhatsApp</a>`;
         } else {
           btn.disabled = false; btn.textContent = "Register my interest";
-          toast("Couldn't send online. Opening WhatsApp instead…");
+          toast("Couldn't send it from the website. Opening WhatsApp instead…");
           window.location.href = waUrl;   // not a direct click any more, so a popup would be blocked
         }
       });

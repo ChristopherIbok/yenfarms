@@ -195,7 +195,7 @@
   <div class="wrap">
     <div class="section-head reveal">
       <div><span class="eyebrow">Shop</span><h2>Phase One products</h2></div>
-      <p class="lead">Order online and pay securely, or send your order to us on WhatsApp. We deliver in Uyo, across Akwa Ibom and nationwide.</p>
+      <p class="lead">Order online and pay on delivery, by bank transfer or securely online, or send your order on WhatsApp. We deliver in Uyo, across Akwa Ibom and nationwide.</p>
     </div>
     <div class="shop-tools" role="group" aria-label="Filter products">
       <button class="chip" type="button" data-filter="all" aria-pressed="true">All products</button>
@@ -272,8 +272,8 @@
           <select id="ff-size" name="size"><option>Under 1 hectare</option><option>1–3 hectares</option><option>3–10 hectares</option><option>Over 10 hectares</option><option>Farmer group / cooperative</option></select></div>
       </div>
       <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-      <button class="btn btn-primary btn-block" type="submit" data-farmer-submit>Send on WhatsApp</button>
-      <p class="form-note" data-farmer-note>This opens WhatsApp with your details filled in. Nothing is stored on this website.</p>
+      <button class="btn btn-primary btn-block" type="submit" data-farmer-submit>Register my interest</button>
+      <p class="form-note" data-farmer-note>Your details go straight to the Yen Farms team. We only use them to contact you about the programme.</p>
     </form>
   </div>
 </section>
@@ -401,6 +401,19 @@
 </aside>
 
 <div class="toast" role="status" aria-live="polite" id="toast"></div>
+
+<!-- Netlify Forms: these hidden forms tell Netlify which fields to accept.
+     The shop and the farmers form submit to them with JavaScript, so orders
+     and sign-ups arrive in Netlify (Forms tab + email) without WhatsApp. -->
+<form name="order" data-netlify="true" netlify-honeypot="website" hidden>
+  <input name="reference"><input name="name"><input name="phone"><input name="email">
+  <input name="delivery"><textarea name="address"></textarea><textarea name="items"></textarea>
+  <input name="subtotal"><input name="delivery_fee"><input name="total"><input name="payment">
+  <textarea name="notes"></textarea><input name="website">
+</form>
+<form name="farmer" data-netlify="true" netlify-honeypot="website" hidden>
+  <input name="name"><input name="phone"><input name="lga"><input name="crop"><input name="size"><input name="website">
+</form>
 
 <script src="assets/js/config.js"></script>
 <script src="assets/js/site.js"></script>
